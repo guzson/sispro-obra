@@ -43,7 +43,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http, LoginAttemptService intentos) throws Exception {
         return http.authorizeHttpRequests(a -> a
-                .requestMatchers("/login", "/registro", "/recuperar", "/restablecer", "/css/**", "/js/**", "/error").permitAll()
+                .requestMatchers("/login", "/registro", "/recuperar", "/restablecer", "/css/**", "/js/**", "/img/**", "/favicon.ico", "/favicon.svg", "/favicon.png", "/error").permitAll()
                 .requestMatchers("/usuarios/**", "/auditoria/**").hasRole("ADMINISTRADOR")
                 .requestMatchers("/obras/nueva", "/obras/guardar", "/obras/*/editar", "/obras/*/cerrar")
                     .hasRole("ADMINISTRADOR")
@@ -57,7 +57,10 @@ public class SecurityConfig {
                     String destino = "/login?error";
                     try {
                         var resultado = intentos.registrarFallo(req.getParameter("username"));
-                        if (resultado.bloqueada()) destino = "/login?bloqueada";
+                        if (resultado.bloqueada()) {
+                            long segundos = Math.max(1, java.time.Duration.between(java.time.LocalDateTime.now(), resultado.hasta()).getSeconds());
+                            destino = "/login?bloqueada&segundos=" + segundos;
+                        }
                         else if (resultado.restantes() > 0) destino = "/login?error&restantes=" + resultado.restantes();
                     } catch (RuntimeException e) { LOG.error("No se pudo registrar el intento fallido", e); }
                     res.sendRedirect(req.getContextPath() + destino);

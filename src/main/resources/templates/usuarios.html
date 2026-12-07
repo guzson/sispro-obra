@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Usuarios | SISPRO-OBRA</title><link rel="stylesheet" th:href="@{/css/app.css}"></head>
+<title>Usuarios | SISPRO-OBRA</title><link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}"><link rel="icon" type="image/png" sizes="64x64" th:href="@{/favicon.png}"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" th:href="@{/img/apple-touch-icon.png}"><link rel="stylesheet" th:href="@{/css/app.css}"></head>
 <body><div th:replace="~{fragments/nav :: header}"></div>
 <main class="workspace"><div th:replace="~{fragments/nav :: alerts}"></div>
 <section class="panel"><h2>Gestión de usuarios</h2>
 <p><a class="btn primary" th:href="@{/usuarios/nuevo}">+ Nuevo usuario</a></p>
 <table><thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Rol</th><th>Obras</th><th>Estado</th><th>Acciones</th></tr></thead>
 <tbody><tr th:each="u:${usuarios}"><td th:text="${u.nombre}"></td><td th:text="${u.correo}"></td>
-<td th:text="${u.telefono}"></td><td th:text="${u.rol}"></td>
+<td th:text="${u.telefono}"></td><td th:text="${u.rol.etiqueta}"></td>
 <td><span class="muted" th:if="${u.rol.name()=='ADMINISTRADOR'}">Todas las obras</span><th:block th:unless="${u.rol.name()=='ADMINISTRADOR'}"><span class="pill" style="margin:0 4px 4px 0" th:each="n:${obrasDe.get(u.id)}" th:text="${n}"></span><span class="muted" th:if="${obrasDe.get(u.id)==null}">Sin asignar</span></th:block></td><td th:text="${u.activo?'Activo':'Desactivado'}"></td><td><a class="btn small" th:href="@{/usuarios/{id}/editar(id=${u.id})}">Editar</a> <form style="display:inline" th:action="@{/usuarios/{id}/estado(id=${u.id})}" method="post"><input type="hidden" name="activo" th:value="${!u.activo}"><button class="small" data-confirm="¿Cambiar el estado de este usuario?" th:text="${u.activo?'Desactivar':'Activar'}"></button></form> <form style="display:inline" th:if="${u.activo}" th:action="@{/usuarios/{id}/recuperar(id=${u.id})}" method="post"><button class="small" data-confirm="¿Generar un enlace para que este usuario cree una nueva contraseña?">Restablecer clave</button></form></td></tr></tbody></table>
 </section></main><footer>SISPRO-OBRA · Java + Spring Boot + PostgreSQL</footer><script th:src="@{/js/confirmar.js}"></script></body></html>

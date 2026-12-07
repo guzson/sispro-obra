@@ -80,4 +80,23 @@ class RequerimientosTest {
   assertEquals("Ana Pérez",t.nombre);assertEquals(Rol.SUPERVISOR,t.rol);
   assertThrows(IllegalArgumentException.class,()->s.actualizar(1L,"Yo","987654321",Rol.TRABAJADOR,admin)); // no cambia su propio rol
  }
+ @Test void lasEtapasEstandarSonSeis(){
+  assertEquals(6,EtapasObra.NOMBRES.size());
+  assertTrue(EtapasObra.NOMBRES.contains("Planificación y diseño"));
+  assertTrue(EtapasObra.NOMBRES.contains("Inspección, entrega y postconstrucción"));
+ }
+
+ @Test void rechazaUnaIncidenciaConEtapaFueraDeLaLista(){
+  IncidenciaDAO dao=mock(IncidenciaDAO.class);ObraDAO obras=mock(ObraDAO.class);
+  Obra obra=new Obra();obra.estado=EstadoObra.ACTIVA;
+  when(obras.findById(1L)).thenReturn(Optional.of(obra));
+  Incidencia i=new Incidencia();i.titulo="t";i.descripcion="d";i.etapa="Etapa inventada";i.tipo=TipoIncidencia.OTRA;
+  assertThrows(IllegalArgumentException.class,()->new IncidenciaService(dao,obras).crear(i,1L));
+  verify(dao,never()).save(any());
+ }
+ @Test void elSupervisorSeMuestraComoIngenieroSupervisor(){
+  assertEquals("Ingeniero - Supervisor",Rol.SUPERVISOR.getEtiqueta());
+  assertEquals("Administrador",Rol.ADMINISTRADOR.getEtiqueta());
+  assertEquals("Trabajador",Rol.TRABAJADOR.getEtiqueta());
+ }
 }

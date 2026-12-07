@@ -1,8 +1,3 @@
+uploads/
 target/
-.idea/
-.vscode/
-nbproject/
-nbactions.xml
-*.iml
-*.log
-.env
+nbproject/private/

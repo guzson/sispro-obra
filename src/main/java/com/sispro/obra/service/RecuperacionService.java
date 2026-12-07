@@ -4,23 +4,34 @@ import com.sispro.obra.dao.TokenRecuperacionDAO;
 import com.sispro.obra.dao.UsuarioDAO;
 import com.sispro.obra.model.TokenRecuperacion;
 import com.sispro.obra.model.Usuario;
+import jakarta.mail.internet.MimeMessage;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Recuperación de contraseña por enlace: el token es aleatorio (256 bits), se guarda solo su hash SHA-256,
@@ -40,20 +51,36 @@ public class RecuperacionService {
     private final UsuarioService usuarioService;
     private final AuditoriaService auditoria;
     private final ObjectProvider<JavaMailSender> correo;
+    private final BrevoClient brevo;
     private final String baseUrl;
     private final String remitente;
+    private final boolean correoConfigurado;
 
     public RecuperacionService(UsuarioDAO usuarios, TokenRecuperacionDAO tokens, UsuarioService usuarioService,
-                               AuditoriaService auditoria, ObjectProvider<JavaMailSender> correo,
-                               @Value("${sispro.base-url:http://localhost:8080}") String baseUrl,
-                               @Value("${sispro.mail.from:no-reply@sispro.local}") String remitente) {
+                               AuditoriaService auditoria, ObjectProvider<JavaMailSender> correo, BrevoClient brevo,
+                               @Value("${sispro.base-url:auto}") String baseUrl,
+                               @Value("${server.port:8080}") String puerto,
+                               @Value("${sispro.mail.from:}") String remitente,
+                               @Value("${spring.mail.username:}") String usuarioCorreo,
+                               @Value("${spring.mail.password:}") String claveCorreo) {
         this.usuarios = usuarios;
         this.tokens = tokens;
         this.usuarioService = usuarioService;
         this.auditoria = auditoria;
         this.correo = correo;
-        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.remitente = remitente;
+        this.brevo = brevo;
+        this.baseUrl = resolverBaseUrl(baseUrl, puerto);
+        this.correoConfigurado = usuarioCorreo != null && !usuarioCorreo.isBlank() && claveCorreo != null && !claveCorreo.isBlank();
+        this.remitente = (remitente == null || remitente.isBlank()) ? usuarioCorreo : remitente;
+    }
+
+    @PostConstruct
+    void avisarEstadoDelCorreo() {
+        LOG.info("Los enlaces de recuperación usarán la dirección: {}  (cámbiala con sispro.base-url si no es la correcta)", baseUrl);
+        if (brevo.activo()) LOG.info("Recuperación de contraseña: ENVÍO POR API DE BREVO ACTIVO (remitente: {}).", brevo.remitente());
+        else if (correoConfigurado) LOG.info("Recuperación de contraseña: ENVÍO DE CORREO ACTIVO (remitente: {}).", remitente);
+        else LOG.warn("Recuperación de contraseña: correo NO configurado (completa spring.mail.username y spring.mail.password en application.properties). "
+                + "Mientras tanto, el enlace se mostrará en esta consola."); 
     }
 
     /** Pedido público: si el correo existe y la cuenta está activa se envía el enlace; en todo caso no se revela nada. */
@@ -126,25 +153,108 @@ public class RecuperacionService {
     }
 
     private void enviar(Usuario u, String enlace) {
-        JavaMailSender sender = correo.getIfAvailable();
+        if (brevo.activo()) {
+            // Producción (Render): API web de Brevo por HTTPS. El logo se carga desde la dirección pública de la app.
+            String destinoApi = u.correo;
+            String nombreApi = u.nombre;
+            String html = htmlCorreo(nombreApi, enlace, baseUrl + "/img/logo-correo.png");
+            CompletableFuture.runAsync(() -> {
+                try {
+                    brevo.enviar(destinoApi, nombreApi, "SISPRO-OBRA: recuperar contraseña", html, textoPlano(nombreApi, enlace));
+                    LOG.info("Correo de recuperación enviado (Brevo) a {}", destinoApi);
+                } catch (Exception e) {
+                    LOG.error("No se pudo enviar el correo de recuperación (Brevo) a {}: {}", destinoApi, e.getMessage());
+                }
+            });
+            return;
+        }
+        JavaMailSender sender = correoConfigurado ? correo.getIfAvailable() : null;
         if (sender == null) {
             // Sin correo configurado (modo desarrollo/clase): el enlace se muestra solo en la consola del servidor.
             LOG.warn("Correo no configurado. Enlace de recuperación para {} (vale {} min, un solo uso): {}",
                     u.correo, MINUTOS_VALIDEZ, enlace);
             return;
         }
-        try {
-            SimpleMailMessage m = new SimpleMailMessage();
-            m.setFrom(remitente);
-            m.setTo(u.correo);
-            m.setSubject("SISPRO-OBRA: recuperar contraseña");
-            m.setText("Hola " + u.nombre + ",\n\nPara crear una nueva contraseña abre este enlace. "
-                    + "Vale " + MINUTOS_VALIDEZ + " minutos y solo se puede usar una vez:\n" + enlace
-                    + "\n\nSi no lo pediste tú, ignora este mensaje: tu contraseña no cambiará.");
-            sender.send(m);
-        } catch (MailException e) {
-            LOG.error("No se pudo enviar el correo de recuperación a {}", u.correo, e);
+        String destino = u.correo;
+        String nombre = u.nombre;
+        // Se envía en segundo plano: la pantalla responde igual de rápido exista o no el correo.
+        CompletableFuture.runAsync(() -> {
+            try {
+                MimeMessage mime = sender.createMimeMessage();
+                MimeMessageHelper h = new MimeMessageHelper(mime, true, "UTF-8");
+                h.setFrom(remitente, "SISPRO-OBRA");
+                h.setTo(destino);
+                h.setSubject("SISPRO-OBRA: recuperar contraseña");
+                h.setText(textoPlano(nombre, enlace), htmlCorreo(nombre, enlace));
+                h.addInline("logo", new ClassPathResource("static/img/logo-correo.png"), "image/png");
+                sender.send(mime);
+                LOG.info("Correo de recuperación enviado a {}", destino);
+            } catch (Exception e) {
+                String causa = e instanceof MailException me ? me.getMostSpecificCause().getMessage() : e.getMessage();
+                LOG.error("No se pudo enviar el correo de recuperación a {}: {}", destino, causa);
+            }
+        });
+    }
+
+    private static String textoPlano(String nombre, String enlace) {
+        return "Hola " + nombre + ",\n\nRecibimos una solicitud para crear una nueva contraseña en SISPRO-OBRA.\n\n"
+                + "Abre este enlace (vale " + MINUTOS_VALIDEZ + " minutos y solo se puede usar una vez):\n" + enlace
+                + "\n\nSi no lo pediste tú, ignora este mensaje: tu contraseña no cambiará.\n\nSISPRO-OBRA";
+    }
+
+    /** Correo con el logo de SISPRO-OBRA incrustado (cid:logo) y un botón para crear la nueva contraseña. */
+    static String htmlCorreo(String nombre, String enlace) {
+        return htmlCorreo(nombre, enlace, "cid:logo");
+    }
+
+    static String htmlCorreo(String nombre, String enlace, String logoSrc) {
+        String n = HtmlUtils.htmlEscape(nombre == null ? "" : nombre);
+        String l = HtmlUtils.htmlEscape(enlace);
+        return "<div style=\"background:#eef3fa;padding:24px 12px;font-family:Arial,Helvetica,sans-serif\">"
+            + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:520px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden\">"
+            + "<tr><td align=\"center\" style=\"background:#0d2a4f;padding:24px 16px\">"
+            + "<img src=\"" + HtmlUtils.htmlEscape(logoSrc) + "\" width=\"64\" height=\"64\" alt=\"SISPRO-OBRA\" style=\"display:block;border-radius:14px;margin:0 auto 10px\">"
+            + "<div style=\"color:#ffffff;font-size:21px;font-weight:bold\">SISPRO-OBRA</div>"
+            + "<div style=\"color:#9db4ce;font-size:11px;letter-spacing:1px;margin-top:3px\">CONTROL DE CONSTRUCCIÓN</div></td></tr>"
+            + "<tr><td style=\"padding:28px 28px 8px;color:#1b2a41;font-size:15px;line-height:1.55\">"
+            + "<p style=\"margin:0 0 12px\">Hola <b>" + n + "</b>,</p>"
+            + "<p style=\"margin:0\">Recibimos una solicitud para crear una nueva contraseña en tu cuenta de SISPRO-OBRA.</p></td></tr>"
+            + "<tr><td align=\"center\" style=\"padding:18px 28px 20px\">"
+            + "<a href=\"" + l + "\" style=\"background:#2b73dc;color:#ffffff;text-decoration:none;font-weight:bold;padding:13px 26px;border-radius:10px;display:inline-block\">Crear nueva contraseña</a></td></tr>"
+            + "<tr><td style=\"padding:0 28px 26px;color:#5b6b82;font-size:12.5px;line-height:1.55\">"
+            + "El enlace vale " + MINUTOS_VALIDEZ + " minutos y solo se puede usar una vez.<br>"
+            + "Si el botón no funciona, copia y pega esta dirección en tu navegador:<br>"
+            + "<span style=\"word-break:break-all;color:#2b73dc\">" + l + "</span><br><br>"
+            + "Si no lo pediste tú, ignora este mensaje: tu contraseña no cambiará.</td></tr></table></div>";
+    }
+
+    private static final List<String> ADAPTADORES_VIRTUALES = List.of(
+            "virtual", "vmware", "vbox", "hyper-v", "vethernet", "docker", "wsl", "tap-", "tunnel", "loopback", "bluetooth");
+
+    /** Si no se configura sispro.base-url (o vale "auto"), usa la IP de esta computadora en la red local, para que el enlace abra desde el celular. */
+    static String resolverBaseUrl(String configurada, String puerto) {
+        if (configurada != null && !configurada.isBlank() && !configurada.trim().equalsIgnoreCase("auto")) {
+            String c = configurada.trim();
+            return c.endsWith("/") ? c.substring(0, c.length() - 1) : c;
         }
+        String ip = ipLocal();
+        return "http://" + (ip != null ? ip : "localhost") + ":" + puerto;
+    }
+
+    private static String ipLocal() {
+        try {
+            var interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface ni = interfaces.nextElement();
+                String nombre = (ni.getDisplayName() + " " + ni.getName()).toLowerCase();
+                if (!ni.isUp() || ni.isLoopback() || ni.isVirtual() || ni.isPointToPoint()
+                        || ADAPTADORES_VIRTUALES.stream().anyMatch(nombre::contains)) continue;
+                for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
+                }
+            }
+        } catch (SocketException ignorada) { }
+        return null;
     }
 
     static String sha256(String texto) {

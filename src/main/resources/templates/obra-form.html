@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Registrar obra | SISPRO-OBRA</title><link rel="stylesheet" th:href="@{/css/app.css}"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Registrar obra | SISPRO-OBRA</title><link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}"><link rel="icon" type="image/png" sizes="64x64" th:href="@{/favicon.png}"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" th:href="@{/img/apple-touch-icon.png}"><link rel="stylesheet" th:href="@{/css/app.css}"></head>
 <body><div th:replace="~{fragments/nav :: header}"></div><main class="workspace"><div th:replace="~{fragments/nav :: alerts}"></div><section class="panel narrow">
 <h2 th:text="${obra.id != null ? 'Editar obra' : 'Registrar nueva obra'}">Registrar nueva obra</h2>
 <p>Si no eliges ingeniero residente, la obra queda como <strong>BORRADOR</strong> y no admite incidencias.</p>
@@ -14,6 +14,6 @@
 <label for="fechaFin">Fecha de fin</label><input id="fechaFin" type="date" name="fechaFin" th:value="${obra.fechaFin}" required>
 <label for="ingenieroId">Ingeniero residente</label>
 <select id="ingenieroId" name="ingenieroId"><option value="">Sin asignar</option>
-<option th:each="u : ${usuarios}" th:value="${u.id}" th:text="${u.nombre + ' (' + u.rol + ')'}" th:selected="${obra.ingenieroResidente != null and obra.ingenieroResidente.id == u.id}"></option></select>
+<option th:each="u : ${usuarios}" th:value="${u.id}" th:text="${u.nombre + ' · ' + u.correo}" th:selected="${obra.ingenieroResidente != null and obra.ingenieroResidente.id == u.id}"></option></select>
 <div class="actions"><a class="btn" th:href="@{/obras}">Cancelar</a><button class="primary" type="submit">Guardar obra</button></div>
 </form></section></main><footer>SISPRO-OBRA · Proyecto académico Java + Spring Boot + PostgreSQL</footer></body></html>

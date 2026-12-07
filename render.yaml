@@ -1,0 +1,51 @@
+# Plano (Blueprint) de Render: crea la base PostgreSQL y la aplicación web con un solo clic.
+databases:
+  - name: sispro-db
+    databaseName: sispro_obra
+    user: sispro
+    plan: free
+
+services:
+  - type: web
+    name: sispro-obra
+    runtime: docker
+    plan: free
+    healthCheckPath: /login
+    envVars:
+      # --- Base de datos (se rellenan solas desde la base creada arriba) ---
+      - key: DB_HOST
+        fromDatabase:
+          name: sispro-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: sispro-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: sispro-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: sispro-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: sispro-db
+          property: password
+      # --- Seguridad y ajustes ---
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TZ
+        value: America/Lima
+      - key: JAVA_OPTS
+        value: "-Xmx380m"
+      # --- Los siguientes los escribes tú en Render al crear el Blueprint (no se guardan en GitHub) ---
+      - key: ADMIN_CORREO      # correo del primer administrador
+        sync: false
+      - key: ADMIN_CLAVE       # contraseña del primer administrador (mín. 8, con mayúscula, minúscula y número)
+        sync: false
+      - key: BREVO_API_KEY     # clave de API de Brevo (xkeysib-...)
+        sync: false
+      - key: MAIL_FROM         # correo remitente verificado en Brevo
+        sync: false

@@ -1,0 +1,8 @@
+target/
+.git/
+.gitignore
+uploads/
+nbproject/
+nbactions.xml
+*.md
+database/

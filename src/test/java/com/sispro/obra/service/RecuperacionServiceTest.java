@@ -26,7 +26,7 @@ class RecuperacionServiceTest {
  private RecuperacionService servicio(){
   ObjectProvider<JavaMailSender> sinCorreo=mock(ObjectProvider.class);   // getIfAvailable() = null -> el enlace va a la consola
   return new RecuperacionService(usuarios,tokens,new UsuarioService(usuarios,new BCryptPasswordEncoder()),
-    mock(AuditoriaService.class),sinCorreo,"http://localhost:8080/","no-reply@x.com");
+    mock(AuditoriaService.class),sinCorreo,new BrevoClient("",""),"http://localhost:8080/","8080","","","");
  }
 
  /** Genera un enlace como administrador y deja el token "guardado" para que se pueda buscar por su hash. */
@@ -106,5 +106,24 @@ class RecuperacionServiceTest {
   verify(tokens,never()).save(any());
   when(usuarios.findById(7L)).thenReturn(Optional.of(u));
   assertThrows(IllegalArgumentException.class,()->s.enlaceParaAdministrador(7L,"admin@x.com"));
+ }
+ @Test void laDireccionDelEnlaceSePuedeConfigurarOSerAutomatica(){
+  assertEquals("http://192.168.1.50:8080",RecuperacionService.resolverBaseUrl(" http://192.168.1.50:8080/ ","8080"));
+  String auto=RecuperacionService.resolverBaseUrl("auto","8080");
+  assertTrue(auto.startsWith("http://")&&auto.endsWith(":8080"));
+  assertTrue(RecuperacionService.resolverBaseUrl("","9090").endsWith(":9090"));
+ }
+
+ @Test void elCorreoLlevaElLogoYEscapaElNombre(){
+  String html=RecuperacionService.htmlCorreo("<b>Ana</b>","http://192.168.1.50:8080/restablecer?token=abc");
+  assertTrue(html.contains("cid:logo"));
+  assertTrue(html.contains("href=\"http://192.168.1.50:8080/restablecer?token=abc\""));
+  assertFalse(html.contains("<b>Ana</b>"));   // el nombre se escapa
+  assertTrue(html.contains("&lt;b&gt;Ana&lt;/b&gt;"));
+ }
+ @Test void elLogoDelCorreoPorApiUsaLaDireccionPublica(){
+  String html=RecuperacionService.htmlCorreo("Ana","https://sispro.onrender.com/restablecer?token=abc","https://sispro.onrender.com/img/logo-correo.png");
+  assertTrue(html.contains("src=\"https://sispro.onrender.com/img/logo-correo.png\""));
+  assertFalse(html.contains("cid:logo"));
  }
 }

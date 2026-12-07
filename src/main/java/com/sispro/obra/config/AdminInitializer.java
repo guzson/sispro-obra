@@ -39,13 +39,13 @@ public class AdminInitializer {
                 obra.estado = EstadoObra.ACTIVA;
                 obra = obras.save(obra);
                 AsignacionObra x = new AsignacionObra(); x.obra=obra; x.usuario=trabajador; asignaciones.save(x);
-                Etapa etapa=new Etapa();etapa.obra=obra;etapa.nombre="Cimentación";etapa.inicio=LocalDate.of(2026,10,1);etapa.fin=LocalDate.of(2026,12,15);etapa=etapas.save(etapa);
+                Etapa etapa=new Etapa();etapa.obra=obra;etapa.nombre="Preparación del terreno y cimentación";etapa.inicio=LocalDate.of(2026,10,1);etapa.fin=LocalDate.of(2026,12,15);etapa=etapas.save(etapa);
                 Tarea tarea=new Tarea();tarea.obra=obra;tarea.etapa=etapa;tarea.nombre="Preparación de terreno";tarea.descripcion="Nivelación y trazado inicial";tarea.inicio=LocalDate.of(2026,10,2);tarea.fin=LocalDate.of(2026,11,30);tarea.responsable=trabajador;tarea.avance=35;tareas.save(tarea);
                 if (incidencias.count() == 0) {
                     Incidencia incidencia = new Incidencia();
                     incidencia.titulo = "Falta de cemento";
                     incidencia.descripcion = "Se requiere reposición de cemento para continuar la cimentación.";
-                    incidencia.etapa = "Cimentación";
+                    incidencia.etapa = "Preparación del terreno y cimentación";
                     incidencia.tipo = TipoIncidencia.FALTA_MATERIALES;
                     incidencia.cantidadMaterial = 20;
                     incidencia.obra = obra;

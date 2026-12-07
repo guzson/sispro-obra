@@ -1,5 +1,7 @@
 # SISPRO-OBRA (Java 17+ / Spring Boot 3.4 / PostgreSQL)
 
+> **Publicar en Render:** ver `GUIA_RENDER.md` (Dockerfile, render.yaml y envío de correo por Brevo ya incluidos).
+
 Inicio de sesión con roles, usuarios, obras, etapas, tareas, incidencias, comentarios, reportes y auditoría.
 
 ## Preparación
@@ -53,22 +55,35 @@ Si el tipo es FALTA_MATERIALES, ingresar una cantidad positiva.
   La respuesta es siempre la misma exista o no el correo (no se puede averiguar qué correos están registrados).
 - El enlace usa un token aleatorio de 256 bits; en la base solo se guarda su hash. Vale **15 minutos**, se usa **una sola vez** y un enlace nuevo
   anula el anterior. Al cambiar la contraseña se aplica la misma política (8 a 64 caracteres, mayúscula, minúscula y número) y se desbloquea la cuenta.
-- **Con correo configurado:** define las variables de entorno `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`,
-  `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`, `MAIL_FROM` y `BASE_URL` (la URL pública de la app).
-- **Sin correo (clase o pruebas):** el enlace aparece en la **consola del servidor** (línea `Correo no configurado. Enlace de recuperación...`).
+- **Envío por correo (Gmail, Outlook, Hotmail, etc.):** el enlace llega a la bandeja de cualquier usuario registrado. Solo hay que completar en
+  `src/main/resources/application.properties` las líneas `spring.mail.username` y `spring.mail.password` con la cuenta que **enviará** los correos
+  (Gmail con una *contraseña de aplicación* de 16 letras, sin espacios). Lo demás ya viene configurado. Al arrancar, la consola indica si el envío está
+  activo o no. Si el correo no está configurado, el enlace se muestra en la **consola del servidor**.
+- El enlace del correo usa, en este orden: `BASE_URL` (dominio propio), `RENDER_EXTERNAL_URL` (la pone Render sola al publicar) o, en tu PC, la IP de la red Wi-Fi.
+  **En Render** el correo sale por la **API web de Brevo** (el plan gratuito de Render bloquea SMTP): define `BREVO_API_KEY` y `MAIL_FROM`. Los pasos completos están en **`GUIA_RENDER.md`**; el proyecto trae `Dockerfile` y `render.yaml` listos.
 - **Asistida por el administrador:** en **Usuarios** hay un botón **Restablecer clave** que genera un enlace (vale 60 minutos, un solo uso) para entregárselo al usuario.
   Todo queda en Auditoría (RECUPERACION_SOLICITADA, ENLACE_RECUPERACION, CLAVE_RESTABLECIDA).
 
 ## Mensajes del bloqueo de cuenta
 - Tras un intento fallido: "Correo o contraseña incorrectos. Te quedan 2 intentos." (luego 1).
-- Al tercer fallo: "Cuenta bloqueada por 3 intentos fallidos. Intenta de nuevo en 1 minuto."
+- Al tercer fallo aparece un recuadro rojo **"Tu cuenta está bloqueada"** que explica que no se podrá iniciar sesión durante **5 minutos**, con una
+  **cuenta regresiva** y el botón "Iniciar sesión" deshabilitado hasta que termine el bloqueo.
 - Los correos que no existen se cuentan y se bloquean igual (en memoria), por eso los mensajes son idénticos para cuentas reales e inexistentes.
+
+## Ajustes de formularios y marca
+- **Ojo** de mostrar/ocultar contraseña con iconos SVG (sin emojis).
+- **Incidencias:** el campo "Cantidad de materiales faltantes" solo aparece cuando el tipo es FALTA_MATERIALES. La **etapa** es un desplegable con las 6 etapas
+  estándar (Planificación y diseño; Permisos y licencias; Preparación del terreno y cimentación; Estructura y cerramientos; Instalaciones y acabados;
+  Inspección, entrega y postconstrucción), también al agregar etapas a una obra (`model/EtapasObra.java`).
+- **Obras:** el desplegable de **ingeniero residente** solo lista supervisores activos (y el servidor lo valida).
+- **Roles:** el rol SUPERVISOR se muestra como **"Ingeniero - Supervisor"** en todas las pantallas (la base de datos no cambia).
+- **Logo** en el menú, en registro/recuperación y como favicon (el login ya no lo muestra) de la pestaña (`static/favicon.*`, `static/img/logo.svg`).
 
 ## Seguridad (correcciones de la auditoría cruzada S14)
 | Hallazgo | Corrección aplicada |
 | --- | --- |
 | H-1 Credenciales de admin visibles / usuarios demo activos | Se quitó la línea de `login.html`; `sispro.demo.enabled=false` por defecto; administrador inicial por variables de entorno o clave aleatoria. |
-| H-2 Sin bloqueo por intentos fallidos | `LoginAttemptService` + `AuthenticationFailureHandler` en `SecurityConfig`: 3 fallos seguidos bloquean la cuenta 1 minuto (para todos los roles) (campos `intentosFallidos` / `bloqueadoHasta`). Se registra en Auditoría (LOGIN_FALLIDO, CUENTA_BLOQUEADA, LOGIN_OK). |
+| H-2 Sin bloqueo por intentos fallidos | `LoginAttemptService` + `AuthenticationFailureHandler` en `SecurityConfig`: 3 fallos seguidos bloquean la cuenta 5 minutos (para todos los roles) (campos `intentosFallidos` / `bloqueadoHasta`). Se registra en Auditoría (LOGIN_FALLIDO, CUENTA_BLOQUEADA, LOGIN_OK). |
 | H-3 El registro revela correos existentes | `UsuarioService.registrarPublico` responde igual exista o no el correo. El login usa un único mensaje para usuario inexistente, clave incorrecta y cuenta bloqueada. |
 | H-4 Errores técnicos de la BD visibles | `WebController.mensaje()` muestra un mensaje genérico y deja el detalle solo en el log. Página `error.html` genérica y `server.error.include-*=never`. |
 
