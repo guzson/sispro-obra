@@ -20,3 +20,30 @@
 .alerta-bloqueo .cuenta-regresiva{font-size:1.4rem;color:#c62828;letter-spacing:1px}
 .alerta-bloqueo.terminado{background:#effaf1;border-color:#b6dfbd;border-left-color:#2e7d32;color:#1f5c27}
 .alerta-bloqueo.terminado svg{color:#2e7d32}
+
+/* ===================== AJUSTES PARA CELULAR ===================== */
+img{max-width:100%}
+.workspace{overflow-wrap:break-word}
+main:not(.workspace){padding:0 14px}
+
+@media(max-width:950px){
+  /* Las tablas que no estaban dentro de .table-wrap se desplazan de lado dentro de su tarjeta */
+  .panel{overflow-x:auto}
+  .panel>table{min-width:640px}
+  /* Menú superior fijo y con botones más fáciles de tocar */
+  .mobile-nav{position:sticky;top:0;z-index:20;gap:6px 12px}
+  .mobile-nav a,.mobile-nav button{padding:8px 4px}
+}
+
+@media(max-width:600px){
+  h1{font-size:24px;letter-spacing:-.5px}
+  h2{font-size:17px}
+  /* 16 px evita que el iPhone haga zoom al tocar un campo y descuadre la pantalla */
+  input,select,textarea{font-size:16px}
+  .stat strong{font-size:30px}
+  .page-top .btn{width:100%;text-align:center}
+  .actions{flex-direction:column-reverse}
+  .actions .btn,.actions button{width:100%;text-align:center}
+  .section-heading{flex-wrap:wrap}
+  .assign-box label{min-width:0}
+}
